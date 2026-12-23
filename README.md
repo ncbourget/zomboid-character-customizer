@@ -4,6 +4,8 @@ Dress up a Project Zomboid survivor or zombie with any item in the game, pose th
 
 https://ncbourget.github.io/zomboid-character-customizer/
 
+Whole character exports come with `add_ik.py`. Run it in Blender after importing the character to get IK handles for the hands, feet, elbows and knees.
+
 To run it yourself:
 
     npm install

@@ -19,8 +19,25 @@ Please keep these credits with the files when you share them.
 MORE PROJECTS
 https://ncbourget.github.io
 `;
-export const zip = files =>
-  new Blob([zipSync({ ...files, 'README.txt': text(README.replace(/\n/g, '\r\n')) }, { level: 0 })], { type: 'application/zip' });
+const POSING = `
+IK FOR POSING IN BLENDER (4.0 or newer)
+1. Import the character with File > Import > glTF 2.0.
+2. Open the Scripting tab, click Open and pick add_ik.py.
+3. Click the play button at the top of the script.
+4. Go back to the Layout tab. Move the boxes for the hands and feet, and the
+   stars for the elbows and knees.
+
+Press N over the 3D view and open the Zomboid tab for the sliders. At 1 a limb
+follows its handles, at 0 it plays the animation. "Match handles to pose" moves
+the handles to wherever the current pose or frame has the hands and feet.
+If the Zomboid tab is gone after you reopen the file, run the script again.
+`;
+export const zip = files => {
+  const about = README + (files['add_ik.py'] ? POSING : '');
+  return new Blob([zipSync({ ...files, 'README.txt': text(about.replace(/\n/g, '\r\n')) }, { level: 0 })], {
+    type: 'application/zip',
+  });
+};
 export const png = c =>
   new Promise((ok, no) =>
     c.toBlob(

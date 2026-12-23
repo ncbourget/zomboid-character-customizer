@@ -29,6 +29,7 @@ import { initPanels, resetPanels } from './panels.js';
 import { loadArt, addArt, artImage } from './art.js';
 import { loadList, loadData, seconds, applyClip, addAnimations, poseClip } from './animations.js';
 import { zip, png, toGLTF, toOBJ } from './formats.js';
+import ik from './ik.py?raw';
 import { familyOf } from './families.js';
 import { HARM, isMakeup, onBody, TABS, SECTIONS, EVERY } from './tabs.js';
 import { pack, unpack } from './share.js';
@@ -522,7 +523,8 @@ async function wholeCharacter() {
     if (which === 'one') clips.push(file.clip);
     if (which === 'all') clips.push(...(file.clip ? [file.clip] : []), ...anims.clips.filter(c => c !== file.clip));
     const full = addAnimations(glb, anims, keys, clips);
-    return settings.type === 'glb' ? { glb: full, name } : { files: toGLTF(full, name), name };
+    const files = settings.type === 'glb' ? { [name + '.glb']: new Uint8Array(full) } : toGLTF(full, name);
+    return { files: { ...files, 'add_ik.py': new TextEncoder().encode(ik) }, name };
   } finally {
     dispose(group);
   }
@@ -616,8 +618,8 @@ async function exportCharacter() {
       draw();
       return downloadBlob(await new Promise(r => pic.toBlob(r, 'image/png')), 'Zomboid_Character.png');
     }
-    const { glb, files, name } = await (settings.pack === 'pieces' ? separatePieces() : wholeCharacter());
-    downloadZip(glb ? { [name + '.glb']: new Uint8Array(glb) } : files, name);
+    const { files, name } = await (settings.pack === 'pieces' ? separatePieces() : wholeCharacter());
+    downloadZip(files, name);
   } catch (e) {
     toast('Export failed: ' + e.message);
   } finally {
@@ -722,7 +724,14 @@ function paintExport() {
     el('b', { textContent: 'Export' }),
     ...rows,
     el('p', { className: 'hint', textContent: hint }),
-    ...(picture ? [] : [el('p', { className: 'hint', textContent: 'Downloads as a zip with a readme.' })]),
+    ...(picture
+      ? []
+      : [
+          el('p', {
+            className: 'hint',
+            textContent: `Downloads as a zip with a readme${whole && !obj ? ' and a script that adds IK in Blender' : ''}.`,
+          }),
+        ]),
     el('div', { className: 'go' }, no, go),
   );
 }

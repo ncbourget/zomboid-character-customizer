@@ -24,6 +24,7 @@ import {
   stubbles,
   dispose,
 } from './character.js';
+import { orbit } from './orbit.js';
 import { initPanels, resetPanels } from './panels.js';
 import { loadArt, addArt, artImage } from './art.js';
 import { loadList, loadData, seconds, applyClip, addAnimations, poseClip } from './animations.js';
@@ -88,7 +89,17 @@ camera.position.set(0.5, 0.75, 2.5);
 controls.target.set(0, 0.5, 0);
 controls.minDistance = 0.3;
 controls.maxDistance = 6;
+controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
+orbit(camera, controls, renderer.domElement);
+renderer.domElement.addEventListener('mousedown', e => e.button === 1 && e.preventDefault());
 const draw = () => renderer.render(scene, camera);
+const turn = way => {
+  camera.position
+    .sub(controls.target)
+    .applyAxisAngle(camera.up, (way * Math.PI) / 4)
+    .add(controls.target);
+  controls.update();
+};
 controls.addEventListener('change', draw);
 new ResizeObserver(([e]) => {
   const { width: w, height: h } = e.contentRect;
@@ -1677,6 +1688,9 @@ const SETTINGS = {},
   settings = {
     feet: false,
     grip: true,
+    joined: true,
+    handles: true,
+    floor: true,
     flat: false,
     split: false,
     real: false,
@@ -2413,11 +2427,9 @@ const nameOf = i => shown(i).name,
     const { e } = shown(i);
     return e.kind ? e.st.id : e.id.replace(/^Base\./, '');
   };
-const STAR =
-  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.9 4 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2.1.7-4.3-3.1-3 4.3-.6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const W = 98,
   H = 110,
-  HEAD = 34,
+  HEAD = 44,
   live = new Map();
 let groups = [];
 function paintGrid() {
@@ -2474,7 +2486,7 @@ function paintGrid() {
           el('span', { className: 't', textContent: name }),
         );
         const one = group.items[i],
-          fav = el('button', { className: 'star', innerHTML: STAR });
+          fav = el('button', { className: 'star' });
         t.onclick = () => {
           if (t.ariaPressed !== 'true') used(one);
           set?.spots ? toggleSet(set) : toggle(e);
@@ -2503,8 +2515,6 @@ function paintGrid() {
                 : 'Choose a texture',
             ariaLabel: `Options for ${name}`,
             ariaExpanded: 'false',
-            innerHTML:
-              '<svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
           });
           m.onclick = () => openPlaces(e, m);
           t.append(m);
@@ -2861,6 +2871,8 @@ try {
       return b;
     }),
   );
+  $('#turnLeft').onclick = () => turn(1);
+  $('#turnRight').onclick = () => turn(-1);
   $('#settings').onclick = () => openPlaces(SETTINGS, $('#settings'));
   document.querySelectorAll('[data-sex]').forEach(
     b =>
@@ -2905,6 +2917,9 @@ try {
   document.addEventListener('pointerdown', e => {
     if (menuFor && !e.target.closest('#places') && !menuFor.btn.contains(e.target)) closePlaces();
   });
+  $('#places').onclick = e => {
+    if (e.target === $('#places').firstElementChild && e.target.tagName === 'B' && e.offsetX < 22) closePlaces(true);
+  };
   $('#places').onkeydown = e => {
     if (e.key === 'Escape') closePlaces(true);
   };

@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import sharp from 'sharp';
 import { packAnimations } from './animations.mjs';
+import { makeTheme } from './theme.mjs';
 import { parseX, meshesX, skeletonX, animationX, meshesFBX, meshesGLB } from './meshes.mjs';
 import { I, mul, trans, scale, quat, inv, pt, dir, flip } from './math.mjs';
 
@@ -906,6 +907,7 @@ const strip = o => Object.fromEntries(Object.entries(o).filter(e => e[1]));
   });
 }
 packAnimations(MEDIA, SKEL, decompose, flip, OUT);
+await makeTheme(MEDIA, OUT);
 const joints = SKEL.map(b => b.name).filter(n => IBM.has(n));
 
 const outfits = { m: {}, f: {} };

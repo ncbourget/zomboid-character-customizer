@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { makeFloor } from './floor.js';
 import { cat, byId, autoPose, holdArms } from './character.js';
 
 const V = (...a) => new THREE.Vector3(...a),
@@ -210,6 +211,65 @@ export function makeRigTool({
     l.forEach(store);
   }
 
+  const FREE = /^@|^Bip01$|BackPack/,
+    NECK = { Bip01_Head: ['Bip01_Neck', 'Bip01_Spine1'], Bip01_Neck: ['Bip01_Spine1'] },
+    SHOULDERS = ['Bip01_L_Clavicle', 'Bip01_R_Clavicle'],
+    HIPS = ['Bip01_Pelvis', 'Bip01_Spine'];
+  const joined = n => settings.joined && !FREE.test(n) && !(ik() && limb(n)),
+    aims = n => joined(n) && !HIPS.includes(n) && !(ik() && NECK[n]);
+  const tip = n => node(n).localToWorld(tailOf(n).clone()),
+    grabAt = (n, moving) => (moving && aims(n) ? tip(n) : worldP(node(n)));
+  const swing = (n, from, to) => {
+    const at = worldP(node(n)),
+      a = from.clone().sub(at),
+      b = to.clone().sub(at);
+    if (a.length() > 1e-4 && b.length() > 1e-4)
+      turnTo(
+        n,
+        Q()
+          .setFromUnitVectors(a.normalize(), b.normalize())
+          .multiply(worldQ(node(n))),
+      );
+  };
+  function moveJoined(n, to) {
+    if (HIPS.includes(n)) {
+      const o = node('Bip01'),
+        by = to.clone().sub(worldP(node(n)));
+      o.position.copy(o.parent.worldToLocal(worldP(o).add(by)));
+      return store('Bip01');
+    }
+    if (aims(n)) {
+      swing(n, tip(n), to);
+      return store(n);
+    }
+    const facing = worldQ(node(n)),
+      sides = SHOULDERS.map(s => worldQ(node(s)));
+    for (let i = 0; i < 16; i++) for (const b of NECK[n]) swing(b, worldP(node(n)), to);
+    if (n === 'Bip01_Head') SHOULDERS.forEach((s, i) => turnTo(s, sides[i]));
+    turnTo(n, facing);
+    [...NECK[n], n, ...(n === 'Bip01_Head' ? SHOULDERS : [])].forEach(store);
+  }
+  const moved = n =>
+    !joined(n)
+      ? []
+      : HIPS.includes(n)
+        ? [['Bip01', 'p']]
+        : aims(n)
+          ? [[n, 'q']]
+          : [...NECK[n], n, ...(n === 'Bip01_Head' ? SHOULDERS : [])].map(b => [b, 'q']);
+  const loose = () => Object.keys(state().rig).filter(n => !FREE.test(n) && state().rig[n].p);
+  function reconnect() {
+    if (op) finish(false);
+    for (const n of loose()) {
+      const d = { ...change(n) };
+      delete d.p;
+      put(n, d);
+    }
+    pose();
+    keep();
+    sync();
+  }
+
   function carriedBy(n) {
     const up = [];
     if (n[0] === '@') up.push(`Bip01_${n === '@right' ? 'R' : 'L'}_Hand`);
@@ -217,7 +277,7 @@ export function makeRigTool({
     return up;
   }
   const tops = () => [...picks].filter(n => node(n) && !carriedBy(n).some(u => picks.has(u)));
-  const middle = l => l.reduce((a, n) => a.add(worldP(node(n))), V()).divideScalar(l.length);
+  const middle = (l, moving) => l.reduce((a, n) => a.add(grabAt(n, moving)), V()).divideScalar(l.length);
   const canGrip = () => {
     const h = state().hands,
       i = byId(h.right?.id);
@@ -246,14 +306,14 @@ export function makeRigTool({
       back({ l: arm, at, q });
     }
   }
-  function begin() {
+  function begin(moving) {
     const l = tops(),
       lead = l.includes(sel) ? sel : l[0];
     op = {
       from: snapshot(),
-      at: middle(l),
+      at: middle(l, moving),
       q: worldQ(node(lead)),
-      parts: l.map(n => ({ n, at: worldP(node(n)), q: worldQ(node(n)) })),
+      parts: l.map(n => ({ n, at: grabAt(n, moving), q: worldQ(node(n)) })),
     };
   }
   function apply({ move, turn, size }) {
@@ -266,7 +326,8 @@ export function makeRigTool({
         if (move) {
           const l = ik() && limb(n),
             to = at.clone().add(move(q));
-          if (l) l[2] === n ? reach(l, to) : reach(l, worldP(node(l[2])), to);
+          if (joined(n)) moveJoined(n, to);
+          else if (l) l[2] === n ? reach(l, to) : reach(l, worldP(node(l[2])), to);
           else {
             o.position.copy(o.parent.worldToLocal(to));
             store(n);
@@ -293,6 +354,7 @@ export function makeRigTool({
       pose();
     }
     op = modal = null;
+    showRays();
     controls.enabled = true;
     keep();
     sync();
@@ -320,6 +382,12 @@ export function makeRigTool({
           const d = { ...change(n) };
           delete d[kind];
           put(n, d);
+          if (kind === 'p')
+            for (const [b, k] of moved(n)) {
+              const c = { ...change(b) };
+              delete c[k];
+              put(b, c);
+            }
           if (whole) {
             pose();
             turnTo(l[2], end);
@@ -435,7 +503,8 @@ export function makeRigTool({
     tc = new TransformControls(camera, dom),
     start = Q();
   ui.visible = false;
-  ui.add(proxy, tc.getHelper());
+  const floor = makeFloor();
+  ui.add(proxy, tc.getHelper(), floor);
   scene.add(ui);
   tc.setSize(0.75);
   tc.enabled = false;
@@ -446,7 +515,7 @@ export function makeRigTool({
     controls.enabled = !e.value;
     if (e.value) {
       if (!node()) return;
-      begin();
+      begin(mode === 'move');
       start.copy(proxy.quaternion);
     } else finish(true);
   });
@@ -467,7 +536,7 @@ export function makeRigTool({
     tc.setScaleSnap(snapOn ? 0.1 : null);
     const o = node(),
       space = $('#axes').value;
-    if (!on || !o || modal) {
+    if (!on || !o || modal || !settings.handles) {
       if (tc.object) tc.detach();
       tc.enabled = false;
       return;
@@ -475,7 +544,7 @@ export function makeRigTool({
     if (op) return;
     const l = tops();
     o.updateWorldMatrix(true, false);
-    proxy.position.copy(middle(l));
+    proxy.position.copy(middle(l, mode === 'move'));
     proxy.quaternion.copy(worldQ(node(l.includes(sel) ? sel : l[0])));
     proxy.scale.set(1, 1, 1);
     proxy.updateMatrixWorld(true);
@@ -647,13 +716,19 @@ export function makeRigTool({
     );
   }
 
+  function showHandles(v) {
+    settings.handles = v;
+    saveSettings();
+    sync();
+  }
+
   const VERB = { g: 'Move', r: 'Rotate', s: 'Scale' },
     GLOBAL = { x: V(1, 0, 0), y: V(0, 0, -1), z: V(0, 1, 0) },
     LOCAL = { x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1) };
   function key(kind, axis = null) {
     if (!node()) return;
     if (op) finish(false);
-    begin();
+    begin(kind === 'g');
     const c = toScreen(op.at),
       at = mouse || { x: c.x + 100, y: c.y };
     modal = {
@@ -670,7 +745,48 @@ export function makeRigTool({
     handles();
     track();
   }
+  const rays = Object.fromEntries(
+    Object.entries({ x: '#ff4d5e', y: '#8bdc00', z: '#3d9bff' }).map(([k, color]) => {
+      const l = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([V(-20, 0, 0), V(20, 0, 0)]),
+        new THREE.LineBasicMaterial(look({ color })),
+      );
+      l.visible = false;
+      l.renderOrder = 7;
+      ui.add(l);
+      return [k, l];
+    }),
+  );
+  const axisDir = (k, local) => (local ? LOCAL[k].clone().applyQuaternion(op.q) : GLOBAL[k].clone());
+  function showRays() {
+    for (const k in rays) {
+      rays[k].visible = !!modal && (modal.choosing || modal.axis === k);
+      if (!rays[k].visible) continue;
+      rays[k].position.copy(op.at);
+      rays[k].quaternion.setFromUnitVectors(V(1, 0, 0), axisDir(k, modal.local));
+    }
+  }
+  function chooseAxis(m) {
+    const dx = m.v.x - m.from.x,
+      dy = m.v.y - m.from.y,
+      l = Math.hypot(dx, dy);
+    if (l < 6) return;
+    const o = toScreen(op.at);
+    let best = 0;
+    for (const k in LOCAL) {
+      const p = toScreen(axisDir(k, m.local).multiplyScalar(0.05).add(op.at)),
+        x = p.x - o.x,
+        y = p.y - o.y,
+        fit = Math.abs(x * dx + y * dy) / (l * Math.max(1, Math.hypot(x, y)));
+      if (fit > best) {
+        best = fit;
+        m.axis = k;
+      }
+    }
+  }
   function track(e) {
+    if (modal.choosing) chooseAxis(modal);
+    showRays();
     const m = modal,
       cam = camera.matrixWorld,
       right = V().setFromMatrixColumn(cam, 0),
@@ -801,6 +917,11 @@ export function makeRigTool({
   window.addEventListener(
     'pointerup',
     e => {
+      if (e.button === 1 && modal?.choosing) {
+        modal.choosing = false;
+        e.stopImmediatePropagation();
+        return track(e);
+      }
       if (lasso?.x != null) {
         mouse = { x: e.clientX, y: e.clientY };
         endLasso(true);
@@ -814,6 +935,7 @@ export function makeRigTool({
       swallow = false;
       mouse = { x: e.clientX, y: e.clientY };
       if (lasso) {
+        if (e.button === 1) return;
         if (e.target !== dom || e.button) return endLasso(false);
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -822,6 +944,16 @@ export function makeRigTool({
         return drawLasso();
       }
       if (!modal) return;
+      if (e.button === 1) {
+        e.stopImmediatePropagation();
+        const m = modal;
+        if (m.axis) m.axis = null;
+        else {
+          m.choosing = true;
+          m.local = m.kind === 's' || $('#axes').value === 'local';
+        }
+        return track(e);
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       swallow = true;
@@ -879,12 +1011,14 @@ export function makeRigTool({
       if (op) return stop();
       if ($('main').inert || typing(e) || e.repeat) return;
       const ctrl = e.ctrlKey || e.metaKey,
+        tilde = e.code === 'Backquote' || e.key === '`',
         does = f => {
           stop();
           f();
         };
       if (ctrl && e.shiftKey && k === 'v') return does(() => mirror(mirrorList()));
       if (e.ctrlKey && k === 'm') return does(() => mirror(Object.keys(BONES)));
+      if (tilde && !e.metaKey) return does(() => showHandles(!settings.handles));
       if (ctrl) return;
       const v = /^(?:Digit|Numpad)([137])$/.exec(e.code)?.[1];
       if (v) return does(() => view(v, e.shiftKey));
@@ -973,7 +1107,8 @@ export function makeRigTool({
         ),
         make('p', {
           className: 'hint',
-          textContent: 'Then move the mouse. Click keeps it, right-click cancels. You can also type an amount.',
+          textContent:
+            'Then move the mouse. Hold the middle button and move along an axis to lock to it. Click keeps it, right-click cancels. You can also type an amount.',
         }),
         tick('Snap to steps', 'Ctrl', snapOn, v => {
           snapOn = v;
@@ -982,6 +1117,7 @@ export function makeRigTool({
           fineOn = v;
         }),
         line(),
+        item('Reconnect stretched bones', '', reconnect, !loose().length),
         item('Reset location', ALT + 'G', () => reset('p'), !some('p')),
         item('Reset rotation', ALT + 'R', () => reset('q'), !some('q')),
         item('Reset scale', ALT + 'S', () => reset('s'), !some('s')),
@@ -1043,12 +1179,20 @@ export function makeRigTool({
         line(),
         item('Zoom to selected', '.', () => zoomTo(), none()),
         item('Whole character', 'Home', () => zoomTo(true)),
+        line(),
+        tick('Show handles', '` key', settings.handles, showHandles),
+        tick('Show floor dots', '', settings.floor, v => {
+          settings.floor = v;
+          saveSettings();
+          sync();
+        }),
       ],
     };
   const some = k =>
     [...picks].some(
       n =>
         change(n)?.[k] ||
+        (k === 'p' && moved(n).some(([b, c]) => change(b)?.[c])) ||
         (k === 'p' &&
           ik() &&
           limb(n)
@@ -1065,10 +1209,11 @@ export function makeRigTool({
   );
   $('#undo').onclick = () => history.undo();
   $('#redo').onclick = () => history.redo();
-  for (const k of ['feet', 'grip'])
+  for (const k of ['feet', 'grip', 'joined'])
     $('#' + k).onchange = e => {
       settings[k] = e.target.checked;
       saveSettings();
+      sync();
     };
 
   function select(n) {
@@ -1103,6 +1248,7 @@ export function makeRigTool({
     $('#rig').ariaPressed = String(on);
     $('#rigbar').hidden = !on;
     ui.visible = on;
+    floor.visible = settings.floor;
     hover = on ? hover : null;
     if (!on) dom.style.cursor = '';
     if (on && current()) {
@@ -1135,6 +1281,7 @@ export function makeRigTool({
       document.querySelectorAll('[data-rig]').forEach(b => (b.ariaPressed = String(b.dataset.rig === mode)));
       $('#undo').disabled = !history.can('undo');
       $('#redo').disabled = !history.can('redo');
+      $('#joined').checked = !!settings.joined;
       $('#feet').checked = !!settings.feet;
       $('#grip').checked = !!settings.grip;
       $('#grip').disabled = !canGrip();

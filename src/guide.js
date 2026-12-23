@@ -3,7 +3,7 @@ const STEPS = [
     '#tabs',
     'Pick a tab, then click a tile to put it on. Click it again to take it off. The arrow on a tile has more options, and the star keeps it in Favorites.',
   ],
-  ['#view', 'Drag to turn the character. Scroll to zoom.'],
+  ['#view', 'Drag to turn the character, scroll to zoom. The middle mouse button turns it too, and moves the view with Shift.'],
   ['.player', 'Pick a pose here, or switch to Animation and play any of the game animations.'],
   ['#outfits', 'Start from a ready-made outfit from the game, like a police officer or a nurse.'],
   ['#saves', 'Save your characters here, or copy a link to send one to someone.'],

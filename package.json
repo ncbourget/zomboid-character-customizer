@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "extract": "node scripts/extract.mjs",
+    "theme": "node scripts/theme.mjs",
     "dev": "vite",
     "build": "vite build",
     "library": "node scripts/library.mjs",

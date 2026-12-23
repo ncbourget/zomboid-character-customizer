@@ -9,10 +9,13 @@
   </head>
   <body>
     <main>
+      <h1>CUSTOMISE CHARACTER</h1>
       <section class="stage" aria-label="Character">
         <div id="view">
           <p id="status" role="status">Loading...</p>
           <button id="saves" aria-expanded="false">Characters</button>
+          <button class="turn" id="turnLeft" aria-label="Turn left"></button>
+          <button class="turn" id="turnRight" aria-label="Turn right"></button>
           <div id="anims" hidden>
             <div class="tools">
               <input id="animSearch" type="search" aria-label="Search animations" autocomplete="off" /><select
@@ -84,7 +87,10 @@
             ><button data-reset="">Reset all</button>
           </div>
           <div class="line">
-            <label title="The knees bend when the body moves"><input type="checkbox" id="feet" /> Keep feet planted</label
+            <label title="Bones turn instead of sliding off the bone they hang on"
+              ><input type="checkbox" id="joined" /> Keep bones connected</label
+            ><label title="Move the body or hips and the feet stay where they are, so the knees bend"
+              ><input type="checkbox" id="feet" /> Feet stay in place</label
             ><label title="For two-handed items, with the left hand empty"
               ><input type="checkbox" id="grip" /> Keep left hand on weapon</label
             >

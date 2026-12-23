@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stamp, artImage } from './art.js';
 
-const BASE = import.meta.env.BASE_URL + 'data/';
+const BASE = (import.meta.env?.BASE_URL ?? '/') + 'data/';
 export let cat;
 export async function loadCatalog() {
   const r = await fetch(BASE + 'catalog.json');

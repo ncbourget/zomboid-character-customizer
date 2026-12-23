@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Zomboid Character Customizer</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="stage" aria-label="Character">
+        <div id="view">
+          <p id="status" role="status">Loading...</p>
+          <button id="saves" aria-expanded="false">Characters</button>
+          <div id="anims" hidden>
+            <div class="tools">
+              <input id="animSearch" type="search" aria-label="Search animations" autocomplete="off" /><select
+                id="animGroup"
+                aria-label="Animation type"
+              ></select>
+            </div>
+            <div id="animList"></div>
+          </div>
+        </div>
+        <div
+          class="split"
+          data-split="view"
+          role="separator"
+          tabindex="0"
+          aria-orientation="horizontal"
+          aria-label="Bottom menu"
+          title="Drag to resize, click the tab to close or open"
+        ></div>
+        <div class="player" role="group" aria-label="Pose or animation">
+          <select id="mode" aria-label="Show">
+            <option value="pose">Pose</option>
+            <option value="anim">Animation</option>
+          </select>
+          <select id="pose" aria-label="Pose"></select>
+          <button id="rig" aria-pressed="false" hidden>Turn on rig</button>
+          <button id="anim" data-anim aria-expanded="false" aria-controls="anims" aria-label="Animation"></button>
+          <div class="transport" data-anim>
+            <button id="play" aria-label="Play">
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" /></svg>
+            </button>
+            <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position" /><output id="time"
+              >0.0 / 0.0 s</output
+            >
+            <select id="speed" aria-label="Speed">
+              <option value=".25">0.25x</option>
+              <option value=".5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2x</option>
+            </select>
+            <button id="loop" aria-pressed="true">Loop</button>
+          </div>
+        </div>
+        <div id="rigbar" role="group" aria-label="Rig" hidden>
+          <div class="line">
+            <select id="bone" aria-label="Bone or item"></select>
+            <div class="seg" role="group" aria-label="Handles">
+              <button data-rig="move">Move</button><button data-rig="rotate">Rotate</button
+              ><button data-rig="scale">Scale</button>
+            </div>
+            <select id="axes" aria-label="Handle directions">
+              <option value="world">Global</option>
+              <option value="local">Local</option></select
+            ><label title="Dragging a hand or foot bends the whole arm or leg"
+              ><input type="checkbox" id="ik" checked /> IK</label
+            >
+          </div>
+          <div class="line">
+            <button data-menu="select" aria-expanded="false">Select</button
+            ><button data-menu="transform" aria-expanded="false">Transform</button
+            ><button data-menu="pose" aria-expanded="false">Pose</button
+            ><button data-menu="view" aria-expanded="false">View</button><button id="undo" title="Ctrl/Cmd+Z">Undo</button
+            ><button id="redo" title="Ctrl/Cmd+Shift+Z">Redo</button>
+          </div>
+          <div class="line">
+            <button data-reset="p" title="Alt+G">Reset location</button
+            ><button data-reset="q" title="Alt+R">Reset rotation</button><button data-reset="s" title="Alt+S">Reset scale</button
+            ><button data-reset="">Reset all</button>
+          </div>
+          <div class="line">
+            <label title="The knees bend when the body moves"><input type="checkbox" id="feet" /> Keep feet planted</label
+            ><label title="For two-handed items, with the left hand empty"
+              ><input type="checkbox" id="grip" /> Keep left hand on weapon</label
+            >
+          </div>
+          <p id="rigsay" role="status"></p>
+          <p>The rig is for still poses only. To animate, export the character and animate it in Blender.</p>
+        </div>
+        <ul id="equipped" aria-label="Equipped items"></ul>
+        <div class="actions">
+          <button id="random">Random</button><button id="clear">Clear</button
+          ><button id="match" aria-expanded="false">Match</button
+          ><button id="export" class="primary" aria-expanded="false">Export</button>
+        </div>
+        <div
+          class="split"
+          data-split="side"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label="Side menu"
+          title="Drag to resize, click the tab to close or open"
+        ></div>
+      </section>
+      <section class="browse" aria-label="Items">
+        <div class="tools">
+          <input id="search" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off" /><select
+            id="category"
+            aria-label="Category"
+          ></select>
+        </div>
+        <div class="tabrow">
+          <div id="tabs" class="seg" role="group" aria-label="Item type"></div>
+          <button id="settings" aria-expanded="false">Settings</button>
+        </div>
+        <div class="body" id="bodyMenu" role="group" aria-label="Body" hidden>
+          <select id="body" aria-label="Survivor or zombie">
+            <option value="0">Survivor</option>
+            <option value="1">Zombie, fresh</option>
+            <option value="2">Zombie, decayed</option>
+            <option value="3">Zombie, rotten</option>
+            <option value="4">Skeleton</option>
+          </select>
+          <div class="seg" role="group" aria-label="Sex">
+            <button data-sex="m">Male</button><button data-sex="f">Female</button>
+          </div>
+          <label
+            >Skin colour <button class="well" id="skincolor" aria-expanded="false" aria-controls="places"><i></i></button
+          ></label>
+          <label
+            >Hair colour <button class="well" id="haircolor" aria-expanded="false" aria-controls="places"><i></i></button
+          ></label>
+          <label data-male data-living><input type="checkbox" id="chestHair" /> Chest hair</label>
+          <label>Blood <input type="range" id="blood" min="0" max="1" step=".05" /></label>
+          <label>Dirt <input type="range" id="dirt" min="0" max="1" step=".05" /></label>
+          <button id="splat" title="Move the blood and dirt around">Reshuffle</button>
+        </div>
+        <div class="body jump" id="jump" hidden>
+          <div class="seg" id="parts" role="group" aria-label="Jump to"></div>
+          <select id="sort" aria-label="Order">
+            <option value="type">By type</option>
+            <option value="name">Alphabetical</option>
+            <option value="id">By ID</option>
+          </select>
+        </div>
+        <div id="scroll" tabindex="-1">
+          <div id="grid"></div>
+          <p id="empty" hidden></p>
+        </div>
+        <p class="credit">
+          Thanks to The Indie Stone for creating Project Zomboid (<a href="https://projectzomboid.com/"
+            >https://projectzomboid.com/</a
+          >), which made this possible. This is an unofficial fan production for non-commercial purposes made under the
+          <a href="https://projectzomboid.com/blog/support/terms-conditions/">Indie Stone Terms</a>.
+        </p>
+      </section>
+    </main>
+    <div id="lasso" hidden></div>
+    <div id="shade" hidden></div>
+    <div id="places" role="group" hidden></div>
+    <div id="toast" role="alert" hidden></div>
+    <script type="module" src="/src/customizer.js"></script>
+  </body>
+</html>

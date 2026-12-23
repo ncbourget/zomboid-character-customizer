@@ -1,7 +1,7 @@
 const STEPS = [
   [
     '#tabs',
-    'Pick a tab, then click a tile to put it on. Click it again to take it off. The arrow on a tile has more options, and the star keeps it in Favorites.',
+    'Pick a tab, then click a tile to put it on. Click it again to take it off. The arrow on a tile has more options, and the star keeps it in Favourites.',
   ],
   ['#view', 'Drag to turn the character, scroll to zoom. The middle mouse button turns it too, and moves the view with Shift.'],
   ['.player', 'Pick a pose here, or switch to Animation and play any of the game animations.'],

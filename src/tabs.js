@@ -14,13 +14,13 @@ const WEAR = Object.entries({
     Shoes: 'shoes',
     Underwear: 'underwear underwearbottom underweartop underwearextra1 underwearextra2 legs1 socks',
     Gloves: 'hands handsleft',
-    Armor:
+    Armour:
       'sportshoulderpad sportshoulderpadontop shoulderpadleft torsoextravestbullet gorget cuirass calfleft calflefttexture forearmleft thighleft codpiece elbowleft kneeleft leftarm gaiterleft',
   }),
   ACCESSORIES = Object.entries({
     Glasses: 'eyes lefteye',
     Accessories: '',
-    Jewelry: 'leftwrist leftmiddlefinger necklace necklacelong neck ears nose bellybutton',
+    Jewellery: 'leftwrist leftmiddlefinger necklace necklacelong neck ears nose bellybutton',
   }),
   wearOf = new Map(
     [...WEAR, ...ACCESSORIES].flatMap(([name, locs]) =>
@@ -106,7 +106,7 @@ const TABS = {
 
 const EVERY = Object.keys(SECTIONS),
   tabOf = i => (onBody(i) ? 'Body' : EVERY.find(t => TABS[t]?.(i)));
-TABS.Favorites = () => true;
+TABS.Favourites = () => true;
 TABS['All items'] = () => true;
 SECTIONS['All items'] = [EVERY.flatMap(t => SECTIONS[t][0]), i => SECTIONS[tabOf(i)][1](i)];
 

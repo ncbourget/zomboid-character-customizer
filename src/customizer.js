@@ -2302,12 +2302,12 @@ let favs = readList(FAV),
   recent = readList(RECENT);
 const keyOf = i => (i.kind ? i.kind + ':' + i.st.id : (setOf(i)?.all[0] || i).id),
   isFav = i => favs.includes(keyOf(i));
-SECTIONS.Favorites = [['Favorites', 'Recently used'], i => (isFav(i) ? 'Favorites' : 'Recently used')];
+SECTIONS.Favourites = [['Favourites', 'Recently used'], i => (isFav(i) ? 'Favourites' : 'Recently used')];
 function star(i) {
   const k = keyOf(i);
   favs = isFav(i) ? favs.filter(x => x !== k) : [k, ...favs];
   localStorage.setItem(FAV, JSON.stringify(favs));
-  tab === 'Favorites' && !gunFor ? refilter() : paintGrid();
+  tab === 'Favourites' && !gunFor ? refilter() : paintGrid();
 }
 function used(i) {
   if (dry) return;
@@ -2317,7 +2317,7 @@ function used(i) {
 }
 function source(all) {
   if (gunFor) return cat.items.filter(i => gunFor.mods[i.id]);
-  if (tab === 'Favorites') {
+  if (tab === 'Favourites') {
     const at = new Map([...favs, ...recent].map((k, n) => [k, n])),
       spot = new Map(everything(all).map(i => [i, at.get(keyOf(i))]));
     return [...spot.keys()].filter(i => spot.get(i) >= 0).sort((a, b) => spot.get(a) - spot.get(b));
@@ -2326,7 +2326,7 @@ function source(all) {
 }
 function everything(all) {
   const loose = i => !i.rep && !i.hidden && !(!settings.split && i.within);
-  if (tab !== 'Favorites' ? inBody() : true) {
+  if (tab !== 'Favourites' ? inBody() : true) {
     const stub = k =>
       stubbles()
         .filter(s => s.kind === k)
@@ -2401,7 +2401,7 @@ function filter(keepCat) {
   });
   $('#scroll').scrollTop = 0;
   $('#empty').hidden = !!list.length;
-  if (tab === 'Favorites' && !src.length && !gunFor)
+  if (tab === 'Favourites' && !src.length && !gunFor)
     $('#empty').textContent = 'Nothing here yet. Click the star on a tile to keep it here. Items you use show up too.';
   else
     $('#empty').textContent =
@@ -2525,8 +2525,8 @@ function paintGrid() {
       const off = barred(e),
         liked = isFav(group.items[i]);
       t.children[1].ariaPressed = String(liked);
-      t.children[1].title = liked ? 'Remove from favorites' : 'Add to favorites';
-      t.children[1].ariaLabel = `Favorite: ${name}`;
+      t.children[1].title = liked ? 'Remove from favourites' : 'Add to favourites';
+      t.children[1].ariaLabel = `Favourite: ${name}`;
       t.firstChild.disabled = off;
       t.firstChild.ariaPressed = String(e.kind ? !off && state[e.kind] === e.st.id : isOn(e));
       if (t.parentNode !== g) g.append(t);

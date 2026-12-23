@@ -908,6 +908,24 @@ const strip = o => Object.fromEntries(Object.entries(o).filter(e => e[1]));
 packAnimations(MEDIA, SKEL, decompose, flip, OUT);
 const joints = SKEL.map(b => b.name).filter(n => IBM.has(n));
 
+const outfits = { m: {}, f: {} };
+{
+  const guid = new Map(
+    [...clothFiles.values()].map(f => [
+      xml(read('clothing/clothingItems/' + f), 'm_GUID')[0]?.toLowerCase(),
+      f.slice(0, -4).toLowerCase(),
+    ]),
+  );
+  for (const [, who, s] of read('clothing/clothing.xml').matchAll(/<m_(Male|Female)Outfits>([\s\S]*?)<\/m_\1Outfits>/g))
+    outfits[who === 'Male' ? 'm' : 'f'][xml(s, 'm_Name')[0]] = {
+      top: xml(s, 'm_Top')[0] !== 'false',
+      pants: xml(s, 'm_Pants')[0] !== 'false',
+      items: [...s.matchAll(/<m_items>([\s\S]*?)<\/m_items>/g)]
+        .map(([, i]) => [+(xml(i, 'probability')[0] ?? 1), ...xml(i, 'itemGUID').map(g => guid.get(g.toLowerCase()))])
+        .map(l => l.filter(v => v !== undefined))
+        .filter(l => l.length > 1),
+    };
+}
 for (const c of Object.values(clothing))
   if (c.m && c.f && c.m !== c.f) {
     const [m, f] = [c.m, c.f].map(n => path.join(OUT, 'mesh', n + '.bin')),
@@ -948,6 +966,7 @@ const data = {
   clothing: strip(clothing),
   models: strip(models),
   decals,
+  outfits,
   body,
   hair,
   beards,

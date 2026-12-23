@@ -29,6 +29,11 @@ import { loadArt, addArt, artImage } from './art.js';
 import { loadList, loadData, seconds, applyClip, addAnimations, poseClip } from './animations.js';
 import { zip, png, toGLTF, toOBJ } from './formats.js';
 import { familyOf } from './families.js';
+import { HARM, isMakeup, onBody, TABS, SECTIONS, EVERY } from './tabs.js';
+import { pack, unpack } from './share.js';
+import { drawPicture } from './picture.js';
+import { dress, outfitNames } from './outfits.js';
+import { showGuide } from './guide.js';
 import { makeRigTool, tidy, tidyAll } from './rig.js';
 
 const $ = s => document.querySelector(s),
@@ -594,6 +599,12 @@ async function exportCharacter() {
   b.textContent = 'Exporting...';
   try {
     await new Promise(r => setTimeout(r, 30));
+    if (settings.pack === 'picture') {
+      const shoot = f => (tool ? tool.hide(f) : f());
+      const pic = drawPicture(renderer, scene, camera, shoot, settings);
+      draw();
+      return downloadBlob(await new Promise(r => pic.toBlob(r, 'image/png')), 'Zomboid_Character.png');
+    }
     const { glb, files, name } = await (settings.pack === 'pieces' ? separatePieces() : wholeCharacter());
     downloadZip(glb ? { [name + '.glb']: new Uint8Array(glb) } : files, name);
   } catch (e) {
@@ -602,6 +613,29 @@ async function exportCharacter() {
     b.disabled = false;
     b.textContent = 'Export';
   }
+}
+function pictureRows(pick) {
+  const color = el('input', { type: 'color', value: settings.backColor });
+  color.onchange = () => {
+    settings.backColor = color.value;
+    saveSettings();
+  };
+  return [
+    pick('back', 'Background', [
+      ['none', 'Transparent'],
+      ['color', 'Colour'],
+    ]),
+    ...(settings.back === 'color' ? [el('label', { className: 'ask' }, el('span', { textContent: 'Colour' }), color)] : []),
+    pick('frame', 'Framing', [
+      ['crop', 'Cropped to the character'],
+      ['view', 'As shown now'],
+    ]),
+    pick('size', 'Longest side', [
+      ['1024', '1024 px'],
+      ['2048', '2048 px'],
+      ['4096', '4096 px'],
+    ]),
+  ];
 }
 function paintExport() {
   const pick = (key, label, options, value = settings[key]) => {
@@ -616,7 +650,8 @@ function paintExport() {
     };
     return el('label', { className: 'ask' }, el('span', { textContent: label }), s);
   };
-  const whole = settings.pack !== 'pieces',
+  const picture = settings.pack === 'picture',
+    whole = settings.pack === 'whole',
     obj = settings.type === 'obj',
     go = el('button', { textContent: 'Export', className: 'primary' }),
     no = el('button', { textContent: 'Cancel' }),
@@ -627,12 +662,17 @@ function paintExport() {
     pick('pack', 'Export', [
       ['whole', 'Whole character'],
       ['pieces', 'Separate files'],
+      ['picture', 'Picture (PNG)'],
     ]),
-    pick('type', 'File type', [
-      ['glb', 'GLB, best for Blender'],
-      ['gltf', 'glTF with loose textures'],
-      ['obj', 'OBJ'],
-    ]),
+    ...(picture
+      ? pictureRows(pick)
+      : [
+          pick('type', 'File type', [
+            ['glb', 'GLB, best for Blender'],
+            ['gltf', 'glTF with loose textures'],
+            ['obj', 'OBJ'],
+          ]),
+        ]),
   ];
   if (whole && obj)
     rows.push(
@@ -659,17 +699,19 @@ function paintExport() {
         ['all', `T-pose${posed() ? ', your rig pose' : ''} and all ${cat.poses.length}`],
       ]),
     );
-  const hint = !whole
-    ? "The body, hair and each item in its own file, in the game's default position. Clothes that are only painted on the skin stay on the body and come as textures too."
-    : obj
-      ? "The model and its textures. OBJ can't hold a skeleton or animations."
-      : `Opens in the game's T-pose. Poses are saved as one-frame animations.`;
+  const hint = picture
+    ? 'Turn the character and zoom to set the angle first.'
+    : !whole
+      ? "The body, hair and each item in its own file, in the game's default position. Clothes that are only painted on the skin stay on the body and come as textures too."
+      : obj
+        ? "The model and its textures. OBJ can't hold a skeleton or animations."
+        : `Opens in the game's T-pose. Poses are saved as one-frame animations.`;
   $('#places').ariaLabel = 'Export';
   $('#places').replaceChildren(
     el('b', { textContent: 'Export' }),
     ...rows,
     el('p', { className: 'hint', textContent: hint }),
-    el('p', { className: 'hint', textContent: 'Downloads as a zip with a readme.' }),
+    ...(picture ? [] : [el('p', { className: 'hint', textContent: 'Downloads as a zip with a readme.' })]),
     el('div', { className: 'go' }, no, go),
   );
 }
@@ -1151,7 +1193,7 @@ function change(f) {
   targets(g).forEach(f);
 }
 function anchor() {
-  const at = [MATCH, SETTINGS, HAIR, SKIN, SAVES, EXPORT].includes(menuFor.e)
+  const at = [MATCH, OUTFITS, SETTINGS, HAIR, SKIN, SAVES, EXPORT].includes(menuFor.e)
     ? menuFor.btn
     : menuFor.row
       ? $(`#equipped [data-row="${menuFor.row}"]`)
@@ -1528,6 +1570,51 @@ function inCamo(w, re) {
       cat.items.find(x => x.cloth && !x.rep && x.loc === i.loc && camoStyle(x, re) >= 0 && cut(x.cloth) === cut(i.cloth));
   return o ? { ...swapped(w, o), v: camoStyle(o, re) } : null;
 }
+const rolls = {};
+function putOn(name) {
+  const st = state,
+    bare = st.worn.filter(w => onBody(byId(w.id)));
+  rolls[name] ??= Math.random();
+  st.worn = bare;
+  for (const w of dress(cat, st.sex, name, rolls[name])) {
+    wear(byId(w.id));
+    const now = st.worn.find(o => o.id === w.id);
+    if (now) Object.assign(now, w);
+  }
+}
+function paintOutfits() {
+  const box = $('#places'),
+    find = el('input', { type: 'search', placeholder: 'Search outfits', ariaLabel: 'Search outfits', autocomplete: 'off' }),
+    names = outfitNames(cat, state.sex),
+    rows = el('div', { className: 'outfits' });
+  rows.onpointerleave = () => preview(null);
+  const fill = () => {
+    const words = find.value.toLowerCase().split(/\s+/);
+    const l = names.filter(([, label]) => words.every(w => label.toLowerCase().includes(w)));
+    rows.replaceChildren(
+      ...l.map(([name, label]) => {
+        const b = el('button', { textContent: label });
+        b.onpointerenter = p => p.pointerType === 'mouse' && preview(() => putOn(name));
+        b.onclick = () => {
+          putOn(name);
+          delete rolls[name];
+          refresh();
+        };
+        return b;
+      }),
+      l.length ? '' : el('p', { className: 'hint', textContent: 'No outfit matches that.' }),
+    );
+  };
+  fill();
+  find.oninput = fill;
+  box.ariaLabel = 'Outfits';
+  box.replaceChildren(
+    el('b', { textContent: 'Outfits' }),
+    find,
+    rows,
+    el('p', { className: 'hint', textContent: 'From the game. Click one again for another mix of the same outfit.' }),
+  );
+}
 function paintMatch() {
   const tinted = () => state.worn.filter(w => cat.clothing[byId(w.id).cloth].tint),
     box = $('#places');
@@ -1586,6 +1673,7 @@ const SETTINGS = {},
   SAVES = {},
   EXPORT = {},
   RIG = {},
+  OUTFITS = {},
   settings = {
     feet: false,
     grip: true,
@@ -1597,6 +1685,10 @@ const SETTINGS = {},
     hoverSet: false,
     sort: 'type',
     pack: 'whole',
+    back: 'none',
+    backColor: '#7a8a70',
+    frame: 'crop',
+    size: '2048',
     type: 'glb',
     anims: 'all',
     poses: 'one',
@@ -1727,16 +1819,19 @@ function paintPlaces() {
       row('flat', 'Show items without a 3D model', cat.items.filter(i => !usable(i)).length.toLocaleString()),
       el(
         'div',
-        { className: 'go' },
-        Object.assign(
-          el('button', { textContent: 'Reset menus', title: 'Open the bottom and side menus at their normal sizes' }),
-          {
-            onclick: () => {
-              closePlaces(true);
-              resetPanels();
-            },
-          },
-        ),
+        { className: 'more-settings' },
+        el('button', { textContent: 'Show the guide', onclick: () => (closePlaces(), showGuide()) }),
+        el('button', {
+          textContent: 'Reset menus',
+          title: 'Open the bottom and side menus at their normal sizes',
+          onclick: () => (closePlaces(true), resetPanels()),
+        }),
+        el('button', {
+          textContent: 'Export',
+          className: 'primary',
+          disabled: $('#export').disabled,
+          onclick: () => (closePlaces(), openPlaces(EXPORT, $('#settings'))),
+        }),
       ),
     );
   }
@@ -1745,6 +1840,7 @@ function paintPlaces() {
     return $('#places').replaceChildren(...tool.menu(menuFor.btn.dataset.menu));
   }
   if (menuFor.e === MATCH) return paintMatch();
+  if (menuFor.e === OUTFITS) return paintOutfits();
   if (menuFor.e === SAVES) return paintSaves();
   if (menuFor.e === EXPORT) return paintExport();
   if (menuFor.e === HAIR) {
@@ -1908,6 +2004,36 @@ function wearCharacter(s, name) {
     `Opened "${name}". Press ${UNDO} to go back.${!settings.mod && (artIds(s).length || Object.keys(s.rig).length || [s.hands.left, s.hands.right].some(w => w?.rig)) ? ` It has its own textures or rig pose: turn on "${MODES.mod}" in Settings to see them.` : ''}`,
   );
 }
+async function copyLink(name) {
+  const st = real(state),
+    link = location.href.split('#')[0] + '#c=' + (await pack({ name, state: st }));
+  const left = artIds(st).length ? ' Your own images are not in it: save to a file to send those.' : '';
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Link copied.' + left);
+  } catch {
+    prompt('Copy this link:', link);
+  }
+}
+async function openLink() {
+  const code = /^#c=(.+)/.exec(location.hash)?.[1];
+  if (!code) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const d = await unpack(code),
+      s = cleaned(d.state);
+    for (const w of [...s.worn, s.hands.left, s.hands.right])
+      if (w?.art && artIds({ worn: [w], hands: {} }).some(id => !artImage(id))) delete w.art;
+    if (Object.keys(s.rig).length || [s.hands.left, s.hands.right].some(w => w?.rig)) {
+      settings.mod = true;
+      settings.real = false;
+      saveSettings();
+    }
+    wearCharacter(s, String(d.name || 'Shared character').slice(0, 40));
+  } catch {
+    toast('That link is broken or incomplete.');
+  }
+}
 async function saveSlot(name) {
   preview(null);
   await new Promise(r => setTimeout(r, 5));
@@ -1971,6 +2097,7 @@ function paintSaves() {
     }),
     go = el('button', { textContent: 'Save' }),
     file = el('input', { type: 'file', accept: '.json,application/json', hidden: true }),
+    link = el('button', { textContent: 'Copy link' }),
     out = el('button', { textContent: 'Save to a file' }),
     open = el('button', { textContent: 'Open a file' });
   const check = () => {
@@ -1984,6 +2111,7 @@ function paintSaves() {
   };
   go.onclick = () => saveSlot(name.value.trim());
   out.onclick = () => saveFile(name.value.trim() || 'Character');
+  link.onclick = () => copyLink(name.value.trim() || 'Character');
   open.onclick = () => file.click();
   file.onchange = () => openFile(file.files[0]);
   const rows = l.map(x => {
@@ -2005,7 +2133,7 @@ function paintSaves() {
     el('b', { textContent: 'Characters' }),
     el('div', { className: 'saveas' }, name, go),
     ...rows,
-    el('div', { className: 'acts' }, out, open, file),
+    el('div', { className: 'acts' }, link, out, open, file),
     el('p', {
       className: 'hint',
       textContent: 'Saved characters stay in this browser. Save one to a file to back it up or move it to another computer.',
@@ -2109,117 +2237,7 @@ function crop(img) {
   return o;
 }
 
-const HARM = { ZedDmg: 'Zombie damage', Wound: 'Wounds', Bandage: 'Bandages' },
-  isMakeup = i => /^makeup/.test(i.loc),
-  PARTS = ['Hair', 'Beard', 'Makeup', ...Object.values(HARM)],
-  partOf = i => (i.kind === 'hair' || i.kind === 'stubble' ? 'Hair' : i.kind ? 'Beard' : isMakeup(i) ? 'Makeup' : HARM[i.cat]);
-
-const WEAR = Object.entries({
-    Hats: 'hat fullhat',
-    Masks: 'mask maskeyes maskfull',
-    Tops: 'tshirt shirt shortsleeveshirt tanktop jersey sweater torsoextravest vesttexture torsoextra',
-    Jackets: 'jacket jackethatbulky jacketbulky jacketsuit jackethat bathrobe',
-    Pants: 'pants pantsskinny pantsextra shortpants shortsshort',
-    'Dresses & skirts': 'dress longdress skirt longskirt',
-    Outfits: 'fullsuit fullsuithead fulltop boilersuit torso1legs1',
-    Shoes: 'shoes',
-    Underwear: 'underwear underwearbottom underweartop underwearextra1 underwearextra2 legs1 socks',
-    Gloves: 'hands handsleft',
-    Armor:
-      'sportshoulderpad sportshoulderpadontop shoulderpadleft torsoextravestbullet gorget cuirass calfleft calflefttexture forearmleft thighleft codpiece elbowleft kneeleft leftarm gaiterleft',
-  }),
-  ACCESSORIES = Object.entries({
-    Glasses: 'eyes lefteye',
-    Accessories: '',
-    Jewelry: 'leftwrist leftmiddlefinger necklace necklacelong neck ears nose bellybutton',
-  }),
-  wearOf = new Map(
-    [...WEAR, ...ACCESSORIES].flatMap(([name, locs]) =>
-      locs
-        .split(' ')
-        .filter(Boolean)
-        .map(l => [l, name]),
-    ),
-  );
-const wearPart = i => (/\bTie\b/.test(i.title || i.name) ? 'Accessories' : wearOf.get(i.loc) || 'Accessories'),
-  isAccessory = i => ACCESSORIES.some(a => a[0] === wearPart(i));
-
-const MISC = Object.entries({
-    Food: 'Food|Water',
-    Kitchen: 'Cooking|Water Container',
-    Household: 'Household|Appearance',
-    Medical: 'First Aid',
-    'Books & maps': 'Literature|Skill Book|Recipe Resource|Cartography',
-    Electronics: 'Electronics|Communications|Entertainment',
-    Tools: 'Tool|Security',
-    'Car parts': 'Vehicle Maintenance',
-    Materials: 'Material|Paint',
-    Ammo: 'Ammo',
-    'Camping & light': 'Camping|Fire Source|Light Source',
-    Gardening: 'Gardening',
-    'Animals & fishing': 'Animal Part|Corpse|Animal|Fishing|Trapping',
-    Furniture: 'Furniture',
-    'Toys & keepsakes':
-      'Memento|Sports|Musical Instrument|Fox|Bug|Bunny|Duck|Bear|Frog|Badger|Eye|Squirrel|Beaver|Mole|Hedgehog|Dog|Raccoon|Goblin|Teddy Bear|Spider',
-    'Junk & other': 'Junk',
-  }),
-  miscOf = new Map(MISC.flatMap(([name, cats]) => cats.split('|').map(c => [c, name])));
-const miscPart = i => {
-  const t = i.title || i.name;
-  return /key ring|photo album/i.test(t)
-    ? 'Toys & keepsakes'
-    : /cookie jar/i.test(t)
-      ? 'Kitchen'
-      : /seed packet/i.test(t)
-        ? 'Gardening'
-        : miscOf.get(i.cat) || 'Junk & other';
-};
-const SECTIONS = {
-    Body: [PARTS, partOf],
-    Clothing: [WEAR.map(w => w[0]), wearPart],
-    Accessories: [ACCESSORIES.map(w => w[0]), wearPart],
-    Bags: [
-      ['On the back', 'Satchels & belts', 'Bags & baskets', 'Cases & boxes'],
-      i =>
-        i.loc === 'back' || isTank(i)
-          ? 'On the back'
-          : i.cloth
-            ? 'Satchels & belts'
-            : /bag\b|sack|purse|basket|pouch|wallet/i.test(i.title || i.name)
-              ? 'Bags & baskets'
-              : 'Cases & boxes',
-    ],
-    Weapons: [
-      ['Melee', 'Ranged', 'Attachments', 'Explosives'],
-      i => (i.slot ? 'Attachments' : i.gun ? 'Ranged' : i.cat === 'Explosives' ? 'Explosives' : 'Melee'),
-    ],
-    'Misc.': [MISC.map(m => m[0]), miscPart],
-  },
-  sections = () => (gunFor ? null : SECTIONS[tab]);
-
-const isTank = i => i.loc === 'scba',
-  isBag = i =>
-    i.cat === 'Bag' ||
-    i.loc === 'back' ||
-    (i.loc === 'satchel' && i.hold === 'bag') ||
-    (i.box && !i.cloth && i.cat !== 'Literature' && !/key ring|photo album|cookie jar/i.test(i.title || i.name));
-const isWeapon = i =>
-  /weapon/i.test(i.cat) || i.cat === 'Explosives' || (i.weapon && i.cat !== 'Hidden' && !/DEV ITEM/.test(i.name));
-const onBody = i => !!i.kind || (!!i.cloth && (!!HARM[i.cat] || isMakeup(i))),
-  isWorn = i => i.cloth && !onBody(i) && !isBag(i);
-const TABS = {
-  Body: null,
-  Clothing: i => isWorn(i) && !isAccessory(i),
-  Accessories: i => isWorn(i) && isAccessory(i),
-  Bags: i => isBag(i) || isTank(i),
-  Weapons: i => isWeapon(i) && !isBag(i),
-  'Misc.': i => !i.cloth && !isWeapon(i) && !isBag(i),
-  'All items': () => true,
-};
-
-const EVERY = Object.keys(SECTIONS),
-  tabOf = i => (onBody(i) ? 'Body' : EVERY.find(t => TABS[t]?.(i)));
-SECTIONS['All items'] = [EVERY.flatMap(t => SECTIONS[t][0]), i => SECTIONS[tabOf(i)][1](i)];
+const sections = () => (gunFor ? null : SECTIONS[tab]);
 let gunFor = null;
 const inBody = () => !gunFor && (tab === 'Body' || tab === 'All items'),
   noBeard = () => state.sex !== 'm',
@@ -2256,10 +2274,45 @@ function markTabs() {
       : s[0].map(mark)),
   );
 }
+const FAV = 'pz-favorites',
+  RECENT = 'pz-recent',
+  readList = k => {
+    try {
+      const l = JSON.parse(localStorage.getItem(k));
+      return Array.isArray(l) ? l.filter(x => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+let favs = readList(FAV),
+  recent = readList(RECENT);
+const keyOf = i => (i.kind ? i.kind + ':' + i.st.id : (setOf(i)?.all[0] || i).id),
+  isFav = i => favs.includes(keyOf(i));
+SECTIONS.Favorites = [['Favorites', 'Recently used'], i => (isFav(i) ? 'Favorites' : 'Recently used')];
+function star(i) {
+  const k = keyOf(i);
+  favs = isFav(i) ? favs.filter(x => x !== k) : [k, ...favs];
+  localStorage.setItem(FAV, JSON.stringify(favs));
+  tab === 'Favorites' && !gunFor ? refilter() : paintGrid();
+}
+function used(i) {
+  if (dry) return;
+  const k = keyOf(i);
+  recent = [k, ...recent.filter(x => x !== k)].slice(0, 40);
+  localStorage.setItem(RECENT, JSON.stringify(recent));
+}
 function source(all) {
   if (gunFor) return cat.items.filter(i => gunFor.mods[i.id]);
+  if (tab === 'Favorites') {
+    const at = new Map([...favs, ...recent].map((k, n) => [k, n])),
+      spot = new Map(everything(all).map(i => [i, at.get(keyOf(i))]));
+    return [...spot.keys()].filter(i => spot.get(i) >= 0).sort((a, b) => spot.get(a) - spot.get(b));
+  }
+  return everything(all);
+}
+function everything(all) {
   const loose = i => !i.rep && !i.hidden && !(!settings.split && i.within);
-  if (inBody()) {
+  if (tab !== 'Favorites' ? inBody() : true) {
     const stub = k =>
       stubbles()
         .filter(s => s.kind === k)
@@ -2334,8 +2387,11 @@ function filter(keepCat) {
   });
   $('#scroll').scrollTop = 0;
   $('#empty').hidden = !!list.length;
-  $('#empty').textContent =
-    `Nothing matches "${$('#search').value}".${!list.length && source(true).some(i => (!c || i.cat === c) && words.every(has(i))) ? ' There are matches without a 3D model: turn them on in Settings.' : ''}`;
+  if (tab === 'Favorites' && !src.length && !gunFor)
+    $('#empty').textContent = 'Nothing here yet. Click the star on a tile to keep it here. Items you use show up too.';
+  else
+    $('#empty').textContent =
+      `Nothing matches "${$('#search').value}".${!list.length && source(true).some(i => (!c || i.cat === c) && words.every(has(i))) ? ' There are matches without a 3D model: turn them on in Settings.' : ''}`;
   $('#search').placeholder =
     `Search ${total.toLocaleString()} ${gunFor ? `attachments for ${gunFor.name}` : { Body: 'body options', Clothing: 'clothes', Accessories: 'accessories', Bags: 'bags', Weapons: 'weapons' }[tab] || 'items'}`;
   paintGrid();
@@ -2357,6 +2413,8 @@ const nameOf = i => shown(i).name,
     const { e } = shown(i);
     return e.kind ? e.st.id : e.id.replace(/^Base\./, '');
   };
+const STAR =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.9 4 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2.1.7-4.3-3.1-3 4.3-.6z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const W = 98,
   H = 110,
   HEAD = 34,
@@ -2415,9 +2473,15 @@ function paintGrid() {
           icon(e),
           el('span', { className: 't', textContent: name }),
         );
-        t.onclick = () => (set?.spots ? toggleSet(set) : toggle(e));
+        const one = group.items[i],
+          fav = el('button', { className: 'star', innerHTML: STAR });
+        t.onclick = () => {
+          if (t.ariaPressed !== 'true') used(one);
+          set?.spots ? toggleSet(set) : toggle(e);
+        };
+        fav.onclick = () => star(one);
         const tile = t;
-        t = el('div', { className: 'cell' }, tile);
+        t = el('div', { className: 'cell' }, tile, fav);
         const act = tile.onclick;
         t.onpointerenter = p => {
           if (settings.hover && p.pointerType === 'mouse' && !onClicked(p))
@@ -2448,7 +2512,11 @@ function paintGrid() {
         live.set(k, t);
       }
       t.style.transform = `translate(${(i % cols) * W}px,${Math.floor(i / cols) * H + first}px)`;
-      const off = barred(e);
+      const off = barred(e),
+        liked = isFav(group.items[i]);
+      t.children[1].ariaPressed = String(liked);
+      t.children[1].title = liked ? 'Remove from favorites' : 'Add to favorites';
+      t.children[1].ariaLabel = `Favorite: ${name}`;
       t.firstChild.disabled = off;
       t.firstChild.ariaPressed = String(e.kind ? !off && state[e.kind] === e.st.id : isOn(e));
       if (t.parentNode !== g) g.append(t);
@@ -2851,6 +2919,7 @@ try {
   };
   $('#random').onclick = randomise;
   $('#export').onclick = () => openPlaces(EXPORT, $('#export'));
+  $('#outfits').onclick = () => openPlaces(OUTFITS, $('#outfits'));
   $('#match').onclick = () => openPlaces(MATCH, $('#match'));
   $('#saves').onclick = () => openPlaces(SAVES, $('#saves'));
   tool = makeRigTool({
@@ -2899,6 +2968,9 @@ try {
   await setupPlayer();
   filter();
   await refresh();
+  await openLink();
+  addEventListener('hashchange', openLink);
+  if (!localStorage.getItem('pz-guide')) showGuide();
   if (import.meta.env.DEV)
     window.__pz = {
       get tool() {
